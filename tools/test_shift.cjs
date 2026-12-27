@@ -1,0 +1,24 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const time = require('../app/src/main/assets/offline_time_202.js');
+const html = fs.readFileSync('app/src/main/assets/offline_capture.html','utf8');
+const inline = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+new vm.Script(inline);
+const data = { work_date:'2026-12-31',start_time:'22:30',end_date:'2027-01-01',end_time:'02:30',
+    break_minutes:'35', billable_km:'12.55', km_rate:'0.80', fk_soc:'53', appointment_id:'42' };
+const appointments=[{id:42,customer_id:53}];
+assert.equal(time.duration(data), 205);
+assert.equal(time.duration({...data,end_date:'2027-01-02'}), 1645);
+assert.throws(()=>time.duration({...data, end_date:'2026-12-31'}));
+assert.throws(()=>time.duration({...data, end_date:'2027-02-30'}));
+assert.throws(()=>time.duration({...data, break_minutes:'240'}));
+assert.throws(()=>time.duration({...data, break_minutes:'1.5'}));
+assert.throws(()=>time.buildTimePayload({...data,fk_soc:'2'},appointments));
+const payload = time.buildTimePayload(data,appointments);
+assert.equal(payload.data.break_minutes,35);
+assert.equal(payload.data.end_date,'2027-01-01');
+assert.equal(payload.preview,'10.04');
+const sameDay=time.buildTimePayload({...data,start_time:'01:00',end_date:data.work_date,break_minutes:'0'},appointments);
+assert.ok(!('break_minutes' in sameDay.data || 'end_date' in sameDay.data));
+console.log('Offline shift, break, appointment, km and legacy contract tests passed.');

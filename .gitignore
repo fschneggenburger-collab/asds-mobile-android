@@ -14,3 +14,6 @@ signing.properties
 .env.*
 *.asc
 captures/
+
+.gradle-asds/
+.kotlin/

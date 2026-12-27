@@ -19,8 +19,9 @@ object R1Client {
     fun get(path: String): Response = request(path, null)
     fun post(path: String, value: JSONObject): Response = request(path, value)
 
-    private fun request(path: String, payload: JSONObject?): Response {
+    @Synchronized private fun request(path: String, payload: JSONObject?): Response {
         require(path.matches(Regex("[a-zA-Z0-9_/?=&%:.+\\-]+"))) { "Invalid R1 path" }
+        if (PortalLoad.shared.blocked()) return Response(503, JSONObject(), 60L)
         val address = ROOT + path
         val conn = URL(address).openConnection() as HttpURLConnection
         try {
@@ -41,6 +42,7 @@ object R1Client {
                 conn.outputStream.use { it.write(bytes) }
             }
             val code = conn.responseCode
+            PortalLoad.shared.observe(code, conn.getHeaderField("Retry-After"))
             val stream = if (code < 400) conn.inputStream else conn.errorStream
             val raw = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
             val body = try { JSONObject(raw) } catch (_: Exception) { JSONObject().put("raw_error", "HTTP " + code) }
@@ -75,14 +77,16 @@ object R1Client {
             val rows = response.json.optJSONArray("items") ?: return null
             for (i in 0 until rows.length()) data.put(rows.optJSONObject(i) ?: continue)
             val next = response.json.optString("next_cursor", "")
-            if (next.isBlank() || next == cursor || next == "null") return data
+            if (next == cursor && next.isNotBlank()) return null
+            if (next.isBlank() || next == "null") return data
             cursor = next
         }
         // More than 5000 entries: preserve old cache, do not show incomplete data.
         return null
     }
 
-    fun refreshLookups(store: R1Store) {
+    @Synchronized fun refreshLookups(store: R1Store) {
+        if (PortalLoad.shared.blocked()) return
         try { fetchCollection("customers.php")?.let(store::cacheCustomers) } catch (_: Exception) {}
         try { fetchCollection("appointments.php")?.let(store::cacheAppointments) } catch (_: Exception) {}
     }
@@ -90,7 +94,10 @@ object R1Client {
     fun sync(context: Context): Boolean {
         val store = R1Store(context)
         var retryNeeded = false
-        for (row in store.pending()) {
+        val pending = store.pending()
+        if (pending.size > 10) retryNeeded = true
+        for (row in pending.take(10)) {
+            if (PortalLoad.shared.blocked()) return true
             val key = row.optString("source_key")
             try {
                 // A failed item might have been committed on the server even if the
@@ -160,9 +167,13 @@ object R1Client {
                     continue
                 }
                 one = one ?: res.json.optJSONObject("result")
+                if (PortalLoad.overloaded(res.code)) {
+                    store.updateStatus(key, "failed", "Server ausgelastet", true, retryAfterSeconds = res.retryAfter)
+                    return true
+                }
                 if (one != null) {
                     val state = one.optString("status", "failed")
-                    if (state == "success") {
+                    if (state == "success" && res.code in 200..299) {
                         store.updateStatus(key, "success", serverId = one.optInt("server_id"),
                             revision = one.optInt("revision"))
                     } else {
@@ -185,12 +196,11 @@ object R1Client {
                 }
             } catch (error: IOException) {
                 store.updateStatus(key, "failed", "Netzwerkfehler", true)
-                retryNeeded = true
+                return true
             } catch (_: Exception) {
                 store.updateStatus(key, "failed", "Lokaler Übertragungsfehler", false)
             }
         }
-        refreshLookups(store)
         return retryNeeded
     }
 }

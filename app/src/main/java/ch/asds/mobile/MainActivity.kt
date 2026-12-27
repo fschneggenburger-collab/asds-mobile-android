@@ -76,7 +76,10 @@ class MainActivity : AppCompatActivity() {
     private var cameraOutputUri: Uri? = null
     private var cameraOutputFile: File? = null
     private var currentUserName = ""
-    private var currentPageLabel = "Übersicht"
+    private var currentPageLabel = "Heute"
+    private var configRequestAt = 0L
+    private var offlineCapture = false
+    private var failedPage = false
 
     private val notificationPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -129,7 +132,7 @@ class MainActivity : AppCompatActivity() {
 
         setContentView(R.layout.activity_main)
         bindViews()
-        offlineRepository = OfflineRepository(this)
+        offlineRepository = OfflineRepository.get(this)
         securityController = SecurityController(this)
         nativeBridge = ASDSNativeBridge(this, offlineRepository, securityController)
 
@@ -161,7 +164,7 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         if (::securityController.isInitialized) securityController.onResume()
-        if (::offlineRepository.isInitialized) WorkerScheduler.retryNow(this)
+        if (::offlineRepository.isInitialized && PortalLoad.shared.resumeDue()) WorkerScheduler.retryNow(this)
     }
 
     override fun onPause() {
@@ -213,11 +216,20 @@ class MainActivity : AppCompatActivity() {
     private fun configureNativeShell() {
         swipeRefresh.setColorSchemeResources(R.color.asds_gold, R.color.asds_blue)
         swipeRefresh.setProgressBackgroundColorSchemeResource(R.color.asds_surface)
-        swipeRefresh.setOnRefreshListener { webView.reload() }
+        swipeRefresh.setOnRefreshListener {
+            if (offlineCapture || PortalLoad.shared.blocked()) swipeRefresh.isRefreshing = false
+            else webView.reload()
+        }
+        findViewById<MaterialButton>(R.id.offlineButton).setOnClickListener { openOfflineCapture() }
         retryButton.setOnClickListener {
-            errorPanel.visibility = View.GONE
-            webView.visibility = View.VISIBLE
-            webView.reload()
+            if (PortalLoad.shared.blocked()) {
+                Toast.makeText(this, R.string.server_busy, Toast.LENGTH_LONG).show()
+                WorkerScheduler.retryNow(this)
+            } else {
+                // Never replay a POST whose response was lost.
+                webView.loadUrl(PORTAL_URL)
+                WorkerScheduler.retryNow(this)
+            }
         }
         headerMore.setOnClickListener { showQuickActions() }
         headerMore.setOnLongClickListener {
@@ -239,12 +251,18 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun navigateTo(page: String, extraQuery: String = "") {
+        if (PortalLoad.shared.blocked()) {
+            Toast.makeText(this, R.string.server_busy, Toast.LENGTH_LONG).show()
+            if (!offlineCapture) openOfflineCapture()
+            return
+        }
         val suffix = if (extraQuery.isBlank()) "" else "&$extraQuery"
         webView.loadUrl("$BASE_URL$page?stage=10$suffix")
     }
 
     private fun showQuickActions() {
         val options = arrayOf(
+            "Offline erfassen und synchronisieren",
             getString(R.string.quick_time),
             getString(R.string.quick_appointment),
             getString(R.string.quick_protocol),
@@ -262,18 +280,19 @@ class MainActivity : AppCompatActivity() {
             .setTitle(R.string.quick_title)
             .setItems(options) { _, which ->
                 when (which) {
-                    0 -> navigateTo("time.php", "action=start")
-                    1 -> navigateTo("appointments.php", "action=create")
-                    2 -> navigateTo("protocols.php", "action=create")
-                    3 -> navigateTo("expenses.php")
-                    4 -> navigateTo("manual_trip.php")
-                    5 -> navigateTo("tasks.php", "action=create")
-                    6 -> navigateTo("customers.php")
-                    7 -> showNativeSecurityMenu()
-                    8 -> showNativeLeadershipMenu()
-                    9 -> startActivity(Intent(this, R1CaptureActivity::class.java))
-                    10 -> navigateTo("trips.php")
-                    11 -> webView.loadUrl("${BASE_URL}trips.php?stage=10#asdsfc-merge")
+                    0 -> openOfflineCapture()
+                    1 -> navigateTo("time.php", "action=start")
+                    2 -> navigateTo("appointments.php", "action=create")
+                    3 -> navigateTo("protocols.php", "action=create")
+                    4 -> navigateTo("expenses.php")
+                    5 -> navigateTo("manual_trip.php")
+                    6 -> navigateTo("tasks.php", "action=create")
+                    7 -> navigateTo("customers.php")
+                    8 -> showNativeSecurityMenu()
+                    9 -> showNativeLeadershipMenu()
+                    10 -> startActivity(Intent(this, R1CaptureActivity::class.java))
+                    11 -> navigateTo("trips.php")
+                    12 -> webView.loadUrl("${BASE_URL}trips.php?stage=10#asdsfc-merge")
                 }
             }
             .setNegativeButton(R.string.cancel, null)
@@ -321,8 +340,10 @@ class MainActivity : AppCompatActivity() {
         labels += getString(R.string.security_open_center)
         actions += { navigateTo("security.php") }
         if (BuildConfig.VERSION_CODE >= 100) { labels += getString(R.string.security_diagnostics); actions += { showNativeDiagnostics() } }
+        // AlertDialog hides its item list when a separate message is set.
+        labels.add(0, getString(R.string.security_status, offlineRepository.draftCount(), offlineRepository.queueCount()))
+        actions.add(0) { openOfflineCapture() }
         AlertDialog.Builder(this).setTitle(R.string.security_title)
-            .setMessage(getString(R.string.security_status, offlineRepository.draftCount(), offlineRepository.queueCount()))
             .setItems(labels.toTypedArray()) { _, which -> actions.getOrNull(which)?.invoke() }.setNegativeButton(R.string.cancel, null).show()
     }
 
@@ -347,6 +368,8 @@ class MainActivity : AppCompatActivity() {
                 .bufferedReader(Charsets.UTF_8).use { it.readText() }
             check(baseHtml.contains(scriptTag)) { "Offline time JS marker missing" }
             val html = baseHtml.replace(scriptTag, "<script>" + offlineFunctions + "</script>")
+            offlineCapture = true
+            failedPage = false
             currentPageLabel = "Offline-Erfassung"
             updateSubtitle()
             errorPanel.visibility = View.GONE
@@ -362,6 +385,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun cacheOfflineConfig() {
+        val now = System.currentTimeMillis()
+        if (PortalLoad.shared.blocked() || now - configRequestAt in 0L..59_999L ||
+            now - offlineRepository.offlineConfigAt() in 0L..299_999L) return
+        configRequestAt = now
         val script = """
             (function(){try{fetch('https://portal.ihre-wegbegleiterin.ch/custom/asds_mobile/mobile/offline_config.php?stage=10',{credentials:'include',cache:'no-store'}).then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.json()}).then(function(j){if(window.ASDSNative&&window.ASDSNative.setOfflineConfig)window.ASDSNative.setOfflineConfig(JSON.stringify(j))}).catch(function(){})}catch(e){}})();
         """.trimIndent()
@@ -408,6 +435,8 @@ class MainActivity : AppCompatActivity() {
         webView.webViewClient = object : WebViewClient() {
             override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
                 super.onPageStarted(view, url, favicon)
+                failedPage = false
+                if (url != BASE_URL && url != "about:blank") offlineCapture = false
                 pageProgress.visibility = View.VISIBLE
                 errorPanel.visibility = View.GONE
                 webView.visibility = View.VISIBLE
@@ -417,6 +446,19 @@ class MainActivity : AppCompatActivity() {
 
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
+                if (failedPage) return
+                if (offlineCapture || url == BASE_URL) {
+                    pageProgress.visibility = View.GONE
+                    swipeRefresh.isRefreshing = false
+                    webView.alpha = 1f
+                    return
+                }
+                if (!url.orEmpty().startsWith(BASE_URL)) {
+                    pageProgress.visibility = View.GONE
+                    swipeRefresh.isRefreshing = false
+                    webView.alpha = 1f
+                    return
+                }
                 injectAsdsDesign()
                 injectOfflineSupport()
                 updateNativeShell(url.orEmpty())
@@ -424,13 +466,23 @@ class MainActivity : AppCompatActivity() {
                 pageProgress.visibility = View.GONE
                 swipeRefresh.isRefreshing = false
                 webView.animate().alpha(1f).setDuration(160L).start()
-                reportDeviceState()
+            }
+
+            override fun onReceivedHttpError(view: WebView?, request: WebResourceRequest?, response: android.webkit.WebResourceResponse?) {
+                val code = response?.statusCode ?: return
+                if (request == null || !PortalLoad.overloaded(code) ||
+                    !isInternalUrl(request.url.toString())) return
+                PortalLoad.shared.observe(code, response.responseHeaders?.entries
+                    ?.firstOrNull { it.key.equals("retry-after", true) }?.value)
+                if (!request.isForMainFrame) return
+                failedPage = true
+                showLoadError()
             }
 
             override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
                 super.onReceivedError(view, request, error)
                 if (request?.isForMainFrame == true) {
-                    if (BuildConfig.VERSION_CODE >= 103) openOfflineCapture() else showLoadError()
+                    if (!offlineCapture) openOfflineCapture() else showLoadError()
                 }
             }
 
@@ -677,7 +729,7 @@ class MainActivity : AppCompatActivity() {
                 window.__asdsOfflineInstalled=true;
                 const bridge=window.ASDSNative;
                 const page=location.pathname;
-                const skipNames=new Set(['csrf','token','stage']);
+                const skipNames=new Set(['csrf','token','stage','password']);
                 const allowedActions=new Set(['save','start_timer','stop_timer','manual_save','complete','reopen']);
                 function label(){return (document.querySelector('h1')?.textContent || document.title || 'ASDS Eintrag').trim();}
                 function formKey(form){
@@ -688,7 +740,7 @@ class MainActivity : AppCompatActivity() {
                 function snapshot(form){
                     const values=[];
                     form.querySelectorAll('input,select,textarea').forEach(el=>{
-                        if(!el.name || skipNames.has(el.name) || el.type==='file' || el.type==='submit' || el.type==='button') return;
+                        if(!el.name || skipNames.has(el.name) || el.type==='file' || el.type==='password' || el.type==='submit' || el.type==='button') return;
                         if((el.type==='checkbox'||el.type==='radio')&&!el.checked) return;
                         values.push({name:el.name,value:el.value,type:el.type});
                     });
@@ -721,10 +773,7 @@ class MainActivity : AppCompatActivity() {
                         event.preventDefault();
                         const hasFiles=Array.from(form.querySelectorAll('input[type=file]')).some(input=>input.files&&input.files.length);
                         if(hasFiles){alert('Der Text wurde lokal gespeichert. Dateianhänge können erst mit Internetverbindung übertragen werden.');return;}
-                        const params=new URLSearchParams();
-                        new FormData(form).forEach((value,name)=>{if(typeof value==='string')params.append(name,value)});
-                        try{bridge.enqueueForm(form.action||location.href,(form.method||'POST').toUpperCase(),params.toString(),label(),key);alert('Keine Verbindung: Der Eintrag wurde in die Synchronisationswarteschlange gelegt.');}
-                        catch(e){alert('Der Eintrag wurde als lokaler Entwurf gespeichert.');}
+                        alert('Der Entwurf bleibt auf diesem Gerät. Bitte nach dem Verbinden im Formular prüfen und einmal absenden. Für automatische Synchronisation die Offline-Erfassung verwenden.');
                     });
                 });
             })();
@@ -739,7 +788,7 @@ class MainActivity : AppCompatActivity() {
         headerMore.visibility = if (pairedArea) View.VISIBLE else View.INVISIBLE
         currentPageLabel = when (page) {
             "appointments.php" -> "Termine"
-            "time.php" -> "Zeit"
+            "time.php" -> "Einsätze"
             "trips.php", "trip.php" -> "Fahrten"
             "expenses.php" -> "Spesen & Ausgaben"
             "manual_trip.php" -> "Fahrt manuell"
@@ -757,7 +806,7 @@ class MainActivity : AppCompatActivity() {
             "more.php" -> "Mehr"
             "pair.php" -> "Gerät koppeln"
             "logout.php" -> "Abmeldung"
-            else -> "Übersicht"
+            else -> "Heute"
         }
         updateSubtitle()
         if (!pairedArea) return

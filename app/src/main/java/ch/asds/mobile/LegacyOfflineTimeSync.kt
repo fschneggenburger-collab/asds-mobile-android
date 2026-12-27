@@ -31,6 +31,20 @@ internal object LegacyOfflineTimeSync {
         return km > 0.0 || appointment > 0
     }
 
+    fun spanUnsupported(item: JSONObject, config: String): Boolean {
+        if (!item.optString("url").contains("/offline_sync.php")) return false
+        val body = item.optString("body")
+        if (formField(body, "kind") != "time") return false
+        return runCatching {
+            val p = JSONObject(formField(body, "payload"))
+            val extended = p.has("end_date") || p.has("break_minutes")
+            extended && JSONObject(config).let {
+                !it.optBoolean("ok") || it.optJSONObject("capabilities")?.optJSONObject("features")
+                    ?.optBoolean("time_span_breaks") != true
+            }
+        }.getOrDefault(true)
+    }
+
     fun supportsV201Server(offlineConfig: String): Boolean = try {
         val cfg = JSONObject(offlineConfig)
         cfg.optBoolean("ok") && cfg.optString("contract_version") == "1.0" &&
@@ -42,13 +56,14 @@ internal object LegacyOfflineTimeSync {
         if (code < 200 || code >= 300) {
             return if (code == 408 || code == 429 || code >= 500) Decision.TRANSIENT else Decision.HOLD
         }
-        if (!item.optString("url").contains("/offline_sync.php")) return Decision.CONFIRMED
+        if (!item.optString("url").contains("/offline_sync.php")) return Decision.HOLD
         val json = try { JSONObject(responseBody) } catch (_: Exception) { return Decision.TRANSIENT }
         if (!json.optBoolean("ok", false)) {
             return if (json.optBoolean("retryable", false)) Decision.TRANSIENT else Decision.HOLD
         }
         val status = json.optString("status", "")
         // Old server versions return ok=true + target_id, 2.0.1 has success status.
+        if (status.isNotBlank() && status !in setOf("success", "done")) return Decision.HOLD
         return if (status == "success" || status == "done" || json.optInt("target_id", 0) > 0) {
             Decision.CONFIRMED
         } else Decision.TRANSIENT

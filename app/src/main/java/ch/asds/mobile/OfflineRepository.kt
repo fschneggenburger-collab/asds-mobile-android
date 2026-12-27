@@ -9,11 +9,16 @@ import java.util.Date
 import java.util.UUID
 import kotlin.math.min
 
-class OfflineRepository(context: Context) {
+class OfflineRepository private constructor(context: Context) {
     private val secureStore = SecureStore(context.applicationContext)
     private val settings = context.getSharedPreferences("asds_offline_state", Context.MODE_PRIVATE)
 
     companion object {
+        // UI bridge and workers must lock the same queue during read/modify/write.
+        private var instance: OfflineRepository? = null
+        @Synchronized fun get(context: Context): OfflineRepository =
+            instance ?: OfflineRepository(context.applicationContext).also { instance = it }
+
         private const val DRAFTS_KEY = "drafts_v1"
         private const val QUEUE_KEY = "queue_v1"
         private const val OFFLINE_CONFIG_KEY = "offline_config_v1"
@@ -58,11 +63,15 @@ class OfflineRepository(context: Context) {
 
     @Synchronized
     fun enqueue(url: String, method: String, body: String, contentType: String, label: String, draftKey: String): String {
+        require(PortalLoad.allowedPost(url, method)) { "Ungültiges Übertragungsziel" }
         val queue = listQueueRaw()
         val normalizedMethod = method.ifBlank { "POST" }.uppercase()
         val dedupeKey = sha256("$normalizedMethod\n$url\n$body\n$draftKey")
         if (BuildConfig.VERSION_CODE >= 92) {
             queue.firstOrNull { it.optString("dedupeKey") == dedupeKey }?.optString("id")?.takeIf { it.isNotBlank() }?.let { return it }
+        }
+        require(!draftKey.startsWith("offline:") || queue.none { it.optString("draftKey") == draftKey }) {
+            "Eine abweichende Übertragung zu diesem Entwurf wartet bereits."
         }
         val id = UUID.randomUUID().toString()
         queue += JSONObject().put("id", id).put("url", url).put("method", normalizedMethod).put("body", body)
@@ -104,7 +113,7 @@ class OfflineRepository(context: Context) {
             put("attempts", attempts).put("state", "failed").put("lastError", error.take(500))
             if (BuildConfig.VERSION_CODE >= 101) {
                 val seconds = min(21600L, 30L * (1L shl min(10, attempts - 1)))
-                put("nextAttemptAt", System.currentTimeMillis() + seconds * 1000L)
+                put("nextAttemptAt", if (attempts >= 7) Long.MAX_VALUE else System.currentTimeMillis() + seconds * 1000L)
             }
         }
         writeQueue(queue)
@@ -137,13 +146,14 @@ class OfflineRepository(context: Context) {
     @Synchronized
     fun resetQueueRetries() {
         val queue = listQueueRaw()
-        queue.forEach { it.put("nextAttemptAt", 0L).put("state", "pending") }
+        queue.filter { it.optString("state") != "blocked" }.forEach { it.put("nextAttemptAt", 0L).put("state", "pending").put("attempts", 0) }
         writeQueue(queue)
     }
 
     @Synchronized fun clearQueue() = secureStore.put(QUEUE_KEY, JSONArray().toString())
     @Synchronized fun setOfflineConfig(value: String) {
-        secureStore.put(OFFLINE_CONFIG_KEY, value.take(300000))
+        if (value.length > 2_000_000 || !runCatching { JSONObject(value).optBoolean("ok") }.getOrDefault(false)) return
+        secureStore.put(OFFLINE_CONFIG_KEY, value)
         settings.edit().putLong("offline_config_at", System.currentTimeMillis()).apply()
     }
     @Synchronized fun offlineConfig(): String = secureStore.get(OFFLINE_CONFIG_KEY, "{}")
@@ -156,8 +166,8 @@ class OfflineRepository(context: Context) {
     fun lastSync(): Long = settings.getLong("last_sync", 0L)
     fun setLastSuccessfulSync(timestamp: Long = System.currentTimeMillis()) = settings.edit().putLong("last_successful_sync", timestamp).apply()
     fun lastSuccessfulSync(): Long = settings.getLong("last_successful_sync", 0L)
-    private fun readObject(key: String): JSONObject = try { JSONObject(secureStore.get(key, "{}")) } catch (_: Exception) { JSONObject() }
-    private fun readArray(key: String): JSONArray = try { JSONArray(secureStore.get(key, "[]")) } catch (_: Exception) { JSONArray() }
+    private fun readObject(key: String): JSONObject = JSONObject(secureStore.readRequired(key, "{}"))
+    private fun readArray(key: String): JSONArray = JSONArray(secureStore.readRequired(key, "[]"))
     private fun writeQueue(items: Collection<JSONObject>) { val array = JSONArray(); items.forEach(array::put); secureStore.put(QUEUE_KEY, array.toString()) }
     private fun dateLabel(timestamp: Long): String = if (timestamp <= 0L) "" else DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(timestamp))
     private fun sha256(value: String): String = MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }

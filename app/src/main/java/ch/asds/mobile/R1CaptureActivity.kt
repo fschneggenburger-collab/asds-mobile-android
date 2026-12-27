@@ -54,7 +54,7 @@ class R1CaptureActivity : AppCompatActivity() {
         screen = scroll
         if (AppSettings.biometricEnabled(this)) screen.visibility = View.INVISIBLE
         setContentView(scroll)
-        body.addView(title("ASDS Mobile 2.0.2 – R1 Erfassung"))
+        body.addView(title("Zeit und Vorlagen"))
         body.addView(note("Offline erfassen · serverseitige Freigabe · kein automatisches Überschreiben"))
         form = body
         addField("work_date", "Datum (JJJJ-MM-TT)", SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()))
@@ -91,7 +91,7 @@ class R1CaptureActivity : AppCompatActivity() {
                 }.setNegativeButton("Abbrechen", null).show()
         }
         addButton("Offline speichern und zur Übertragung vormerken") { saveEntry() }
-        addButton("R1-Synchronisation anfordern") {
+        addButton("Jetzt synchronisieren") {
             WorkerScheduler.retryNow(this)
             Toast.makeText(this, "Synchronisation bei bestehender Verbindung vorgemerkt", Toast.LENGTH_LONG).show()
             refreshQueue()
@@ -293,7 +293,7 @@ class R1CaptureActivity : AppCompatActivity() {
     private fun refreshQueue() {
         statusList.removeAllViews()
         val queue = store.queue()
-        if (queue.length() == 0) { statusList.addView(note("Noch keine R1-Übertragungen.")); return }
+        if (queue.length() == 0) { statusList.addView(note("Noch keine Übertragungen.")); return }
         for (i in queue.length() - 1 downTo 0) {
             val row = queue.optJSONObject(i) ?: continue
             val key = row.optString("source_key")

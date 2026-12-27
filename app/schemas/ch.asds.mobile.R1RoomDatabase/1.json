@@ -1,0 +1,46 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 1,
+    "identityHash": "8359d1b58810d94b92807293309c4eae",
+    "entities": [
+      {
+        "tableName": "r1_secure_document",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`documentKey` TEXT NOT NULL, `encryptedJson` TEXT NOT NULL, `modifiedAtEpochMs` INTEGER NOT NULL, PRIMARY KEY(`documentKey`))",
+        "fields": [
+          {
+            "fieldPath": "documentKey",
+            "columnName": "documentKey",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "encryptedJson",
+            "columnName": "encryptedJson",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "modifiedAtEpochMs",
+            "columnName": "modifiedAtEpochMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "documentKey"
+          ]
+        },
+        "indices": [],
+        "foreignKeys": []
+      }
+    ],
+    "views": [],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '8359d1b58810d94b92807293309c4eae')"
+    ]
+  }
+}

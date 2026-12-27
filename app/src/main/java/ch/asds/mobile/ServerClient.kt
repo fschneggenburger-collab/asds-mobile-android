@@ -16,7 +16,8 @@ object ServerClient {
 
     fun postForm(item: JSONObject): Response {
         val url = item.optString("url")
-        val connection = openConnection(url, item.optString("method", "POST"))
+        if (!PortalLoad.allowedPost(url, item.optString("method", "POST"))) return Response(400, "")
+        val connection = openConnection(url, "POST")
         connection.setRequestProperty("Content-Type", item.optString("contentType", "application/x-www-form-urlencoded; charset=UTF-8"))
         val body = item.optString("body").toByteArray(Charsets.UTF_8)
         connection.doOutput = true
@@ -49,6 +50,7 @@ object ServerClient {
         connection.outputStream.use { it.write(bytes) }
         val response = read(connection)
         if (response.code == 401 || response.code == 403) return JSONObject().put("ok", false).put("not_paired", true)
+        if (response.code !in 200..299) return null
         return try { JSONObject(response.body) } catch (_: Exception) { null }
     }
 
@@ -65,6 +67,7 @@ object ServerClient {
 
     private fun read(connection: HttpURLConnection): Response {
         val code = connection.responseCode
+        PortalLoad.shared.observe(code, connection.getHeaderField("Retry-After"))
         val stream = if (code in 200..399) connection.inputStream else connection.errorStream
         val body = if (stream != null) BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).use { it.readText() } else ""
         connection.disconnect()

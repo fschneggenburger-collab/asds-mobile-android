@@ -1,6 +1,8 @@
-# ASDS Mobile Android 2.0.2 – Android Studio
+# ASDS Mobile Android 2.2.0-rc1 – Android Studio
 
-**Entwicklungsbranch:** `develop/android-studio-2.0.1-maintainable`  
+[Änderungsstand und lokale Abnahme](docs/ANDROID_220.md)
+
+**Entwicklungsbranch:** `modernisierung/2026-2027`
 **Status:** Staging, kein Play-Store-Release, keine produktive ERP-Änderung.
 
 Dies ist das **direkt baubare Android-Studio-Projekt**. Im Gegensatz zum historischen
@@ -8,8 +10,8 @@ Android-1.7–2.0.0-Releaseprozess ist die komplette Kotlin-/XML-/Asset-Implemen
 unter `app/src/main` versioniert. Der Build erzeugt sie **nicht** aus Python-Skripten.
 
 - `applicationId`: `ch.asds.mobile` (unverändert)
-- `versionName`: `2.0.2`
-- `versionCode`: `202` (2.0.1: 201, 2.0.0: 200)
+- `versionName`: `2.2.0-rc1`
+- `versionCode`: `220` (2.1.1: 211)
 - JDK 17, Gradle Wrapper 8.9, Android Gradle Plugin 8.7.3
 - Kotlin 2.0.21, Room 2.6.1 / KSP, WorkManager
 - Android minSdk 31 / targetSdk 35

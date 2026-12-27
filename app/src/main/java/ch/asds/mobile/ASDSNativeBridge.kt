@@ -31,9 +31,16 @@ class ASDSNativeBridge(
 
     @JavascriptInterface fun listQueue(): String = repository.listQueueForUi().toString()
     @JavascriptInterface fun retrySync() { repository.resetQueueRetries(); WorkerScheduler.retryNow(activity) }
-    @JavascriptInterface fun clearLocalData() {
-        R1Store(activity).clearForExplicitWipe()
-        repository.clearAll()
+    @JavascriptInterface fun clearLocalData() = activity.runOnUiThread {
+        if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
+        androidx.appcompat.app.AlertDialog.Builder(activity)
+            .setTitle("Lokale Daten löschen?")
+            .setMessage("Alle lokalen Entwürfe, Vorlagen und noch nicht übertragenen Einträge gehen verloren.")
+            .setNegativeButton("Abbrechen", null)
+            .setPositiveButton("Lokale Daten löschen") { _, _ ->
+                R1Store(activity).clearForExplicitWipe()
+                repository.clearAll()
+            }.show()
     }
     @JavascriptInterface fun setBiometricEnabled(enabled: Boolean) = activity.runOnUiThread { securityController.setBiometricEnabled(enabled) }
     @JavascriptInterface fun lockNow() = activity.runOnUiThread { securityController.lockNow() }
