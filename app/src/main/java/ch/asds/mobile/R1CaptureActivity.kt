@@ -53,6 +53,12 @@ class R1CaptureActivity : AppCompatActivity() {
         scroll.addView(body)
         screen = scroll
         if (AppSettings.biometricEnabled(this)) screen.visibility = View.INVISIBLE
+        scroll.setOnApplyWindowInsetsListener { view, insets ->
+            val safe = insets.getInsets(android.view.WindowInsets.Type.systemBars() or
+                android.view.WindowInsets.Type.displayCutout() or android.view.WindowInsets.Type.ime())
+            view.setPadding(safe.left, safe.top, safe.right, safe.bottom)
+            insets
+        }
         setContentView(scroll)
         body.addView(title("Zeit und Vorlagen"))
         body.addView(note("Offline erfassen · serverseitige Freigabe · kein automatisches Überschreiben"))
@@ -68,7 +74,7 @@ class R1CaptureActivity : AppCompatActivity() {
         addField("block_code", "Leistungsblock", "BEGLEITUNG")
         addField("description", "Beschreibung")
         billable = CheckBox(this).apply {
-            text = "Leistung verrechenbar"
+            setText(R.string.billable_service)
             isChecked = true
             setOnCheckedChangeListener { _, _ -> autosave() }
         }
@@ -199,11 +205,11 @@ class R1CaptureActivity : AppCompatActivity() {
             if (ids.isEmpty()) {
                 Toast.makeText(this, "Noch keine berechtigten Stammdaten lokal gespeichert", Toast.LENGTH_LONG).show()
             } else AlertDialog.Builder(this).setTitle(label).setItems(labels.toTypedArray()) { _, which ->
-                fields[if (customers) "customer_id" else "appointment_id"]?.setText(ids[which].toString())
+                fields[if (customers) "customer_id" else "appointment_id"]?.setText(getString(R.string.identifier, ids[which].toString()))
                 if (!customers) {
                     val app = array.optJSONObject((0 until array.length()).firstOrNull { array.optJSONObject(it)?.optInt("appointment_id") == ids[which] } ?: 0)
                     val soc = app?.optInt("customer_id") ?: 0
-                    if (soc > 0) fields["customer_id"]?.setText(soc.toString())
+                    if (soc > 0) fields["customer_id"]?.setText(getString(R.string.identifier, soc.toString()))
                 }
             }.setNegativeButton("Abbrechen", null).show()
         }
@@ -311,7 +317,7 @@ class R1CaptureActivity : AppCompatActivity() {
 
     private fun addQueueReviewButton(row: JSONObject) {
         statusList.addView(Button(this).apply {
-            text = "Fehler prüfen / als neuen Entwurf übernehmen"
+            setText(R.string.retry_as_draft)
             setOnClickListener {
                 AlertDialog.Builder(this@R1CaptureActivity)
                     .setTitle("Manuelle Konfliktprüfung")

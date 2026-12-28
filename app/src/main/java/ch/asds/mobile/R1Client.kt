@@ -44,7 +44,7 @@ object R1Client {
             val code = conn.responseCode
             PortalLoad.shared.observe(code, conn.getHeaderField("Retry-After"))
             val stream = if (code < 400) conn.inputStream else conn.errorStream
-            val raw = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
+            val raw = SyncResponse.read(stream)
             val body = try { JSONObject(raw) } catch (_: Exception) { JSONObject().put("raw_error", "HTTP " + code) }
             val retryAfter = conn.getHeaderField("Retry-After")?.toLongOrNull()?.coerceIn(0, 3600) ?: 0L
             return Response(code, body, retryAfter)
@@ -68,6 +68,7 @@ object R1Client {
      */
     private fun fetchCollection(endpoint: String): JSONArray? {
         val data = JSONArray()
+        val seen = mutableSetOf<String>()
         var cursor = ""
         repeat(25) {
             val path = endpoint + if (cursor.isBlank()) "" else
@@ -75,9 +76,10 @@ object R1Client {
             val response = get(path)
             if (response.code != 200) return null
             val rows = response.json.optJSONArray("items") ?: return null
-            for (i in 0 until rows.length()) data.put(rows.optJSONObject(i) ?: continue)
+            if (rows.length() > 200 || data.length() + rows.length() > 5000) return null
+            for (i in 0 until rows.length()) data.put(rows.optJSONObject(i) ?: return null)
             val next = response.json.optString("next_cursor", "")
-            if (next == cursor && next.isNotBlank()) return null
+            if (next.isNotBlank() && !seen.add(next)) return null
             if (next.isBlank() || next == "null") return data
             cursor = next
         }
@@ -132,9 +134,13 @@ object R1Client {
                             }
                             if (one != null && saved?.optString("status") != "failed") {
                                 val state = one.optString("status")
+                                if (state == "success" && !SyncResponse.verified(key, one)) {
+                                    store.updateStatus(key, "failed", "Bestätigung unvollständig", false)
+                                    continue
+                                }
                                 store.updateStatus(key,
                                     if (state == "success") "success" else "conflict",
-                                    one.optString("last_error", ""),
+                                    if (state == "conflict") "Konflikt prüfen" else "",
                                     false, one.optInt("server_id"), one.optInt("revision"))
                                 continue
                             }
@@ -173,7 +179,7 @@ object R1Client {
                 }
                 if (one != null) {
                     val state = one.optString("status", "failed")
-                    if (state == "success" && res.code in 200..299) {
+                    if (res.code in 200..299 && SyncResponse.verified(key, one)) {
                         store.updateStatus(key, "success", serverId = one.optInt("server_id"),
                             revision = one.optInt("revision"))
                     } else {
@@ -183,14 +189,13 @@ object R1Client {
                                 error.optString("code") == "SERVER_ERROR" ||
                                 error.optString("code") == "RATE_LIMIT")
                         val status = if (state == "conflict") "conflict" else "failed"
-                        val message = error?.optString("code", "UNKNOWN") + ": " + error?.optString("message", "")
+                        val message = if (state == "success") "Bestätigung unvollständig" else if (transient) "Serverfehler" else "Eintrag prüfen"
                         store.updateStatus(key, status, message, transient, retryAfterSeconds = res.retryAfter)
                         retryNeeded = retryNeeded || transient
                     }
                 } else {
                     val transient = res.code == 429 || res.code >= 500
-                    val error = res.json.optJSONObject("error")
-                    store.updateStatus(key, "failed", error?.optString("code", "HTTP " + res.code) ?: "HTTP " + res.code,
+                    store.updateStatus(key, "failed", "HTTP " + res.code,
                         transient, retryAfterSeconds = res.retryAfter)
                     retryNeeded = retryNeeded || transient
                 }

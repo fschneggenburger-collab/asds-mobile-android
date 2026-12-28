@@ -205,7 +205,9 @@ class MainActivity : AppCompatActivity() {
         val navBottom = bottomNavigation.paddingBottom
 
         ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+            root.setPadding(bars.left, 0, bars.right, (ime.bottom - bars.bottom).coerceAtLeast(0))
             appHeader.setPadding(headerLeft, headerTop + bars.top, headerRight, headerBottom)
             bottomNavigation.setPadding(navLeft, navTop, navRight, navBottom + bars.bottom)
             insets

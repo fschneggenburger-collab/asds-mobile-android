@@ -58,21 +58,30 @@ internal object LegacyOfflineTimeSync {
         }
         if (!item.optString("url").contains("/offline_sync.php")) return Decision.HOLD
         val json = try { JSONObject(responseBody) } catch (_: Exception) { return Decision.TRANSIENT }
-        if (!json.optBoolean("ok", false)) {
+        if (json.opt("ok") != true) {
             return if (json.optBoolean("retryable", false)) Decision.TRANSIENT else Decision.HOLD
         }
         val status = json.optString("status", "")
         // Old server versions return ok=true + target_id, 2.0.1 has success status.
         if (status.isNotBlank() && status !in setOf("success", "done")) return Decision.HOLD
-        return if (status == "success" || status == "done" || json.optInt("target_id", 0) > 0) {
+        val body = item.optString("body")
+        val id = formField(body, "client_id")
+        val kind = formField(body, "kind")
+        if (id.isBlank() || kind.isBlank() || json.has("error") || json.has("code") ||
+            (json.has("client_id") && json.optString("client_id") != id) ||
+            (json.has("kind") && json.optString("kind") != kind)) return Decision.HOLD
+        return if (json.optString("target_id").toLongOrNull()?.let { it > 0 } == true) {
             Decision.CONFIRMED
         } else Decision.TRANSIENT
     }
 
     fun failureReason(code: Int, body: String): String {
         val remote = try { JSONObject(body) } catch (_: Exception) { null }
-        val error = remote?.optString("code")?.takeIf { it.isNotBlank() }
-            ?: remote?.optString("error")?.takeIf { it.isNotBlank() }
-        return (error ?: "HTTP $code").take(140)
+        return when (remote?.optString("code")) {
+            "FORBIDDEN" -> "Zugriff verweigert"
+            "DUPLICATE_MISMATCH", "CONFLICT" -> "Konflikt. Eintrag prüfen."
+            "VALIDATION_ERROR" -> "Eingaben prüfen"
+            else -> if (code in 200..299) "Keine eindeutige Bestätigung" else "HTTP $code"
+        }
     }
 }

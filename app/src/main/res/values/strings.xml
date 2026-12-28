@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">ASDS Mobile</string>
-    <string name="portal_url">https://portal.ihre-wegbegleiterin.ch/custom/asds_mobile/mobile/index.php?stage=10</string>
     <string name="header_default_subtitle">Persönliches Mitarbeitenden-Cockpit</string>
     <string name="new_entry">Neu erfassen</string>
     <string name="nav_home">Heute</string>
@@ -10,15 +9,12 @@
     <string name="nav_trips">Fahrten</string>
     <string name="nav_more">Mehr</string>
     <string name="choose_source_title">Datei auswählen</string>
-    <string name="option_photo">Foto aus Google Fotos</string>
     <string name="option_files">Fotos, Dateien oder PDF auswählen</string>
     <string name="option_multiple_files">Mehrere Fotos oder Dateien auswählen</string>
     <string name="option_camera">Neues Foto aufnehmen</string>
-    <string name="option_pdf">PDF auswählen</string>
     <string name="cancel">Abbrechen</string>
     <string name="error_no_camera">Kamera-App nicht verfügbar.</string>
     <string name="error_no_picker">Datei- oder Fotoauswahl nicht verfügbar.</string>
-    <string name="error_no_pdf">PDF-Auswahl nicht verfügbar.</string>
     <string name="error_generic">Auswahl fehlgeschlagen: %1$s</string>
     <string name="load_error_title">Portal vorübergehend nicht erreichbar</string>
     <string name="load_error_message">Zeit, Kilometer und Spesen kannst du offline erfassen. Prüfe nach dem Verbinden, ob deine letzte Eingabe übernommen wurde.</string>
@@ -61,4 +57,7 @@
     <string name="quick_r1_time">Zeiten und Vorlagen · Status prüfen</string>
     <string name="server_busy">Das Portal ist ausgelastet. Offline weiterarbeiten und später erneut versuchen.</string>
     <string name="offline_open">Offline weiterarbeiten</string>
+    <string name="billable_service">Leistung verrechenbar</string>
+    <string name="retry_as_draft">Fehler prüfen / als neuen Entwurf übernehmen</string>
+    <string name="identifier" translatable="false">%1$s</string>
 </resources>

@@ -1,0 +1,52 @@
+package ch.asds.mobile
+
+import android.content.Context
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration
+import android.view.View
+import android.webkit.WebView
+import androidx.test.core.app.ActivityScenario
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.platform.app.InstrumentationRegistry
+import com.google.android.material.bottomnavigation.BottomNavigationView
+import org.junit.Assert.*
+import org.junit.Test
+
+class RC2LayoutTest {
+    @Test fun offlineNavigationDuringOverloadAndRotation() {
+        val ctx=ApplicationProvider.getApplicationContext<Context>()
+        check(android.os.Build.FINGERPRINT.contains("generic") || android.os.Build.MODEL.contains("sdk"))
+        check(android.provider.Settings.Global.getInt(ctx.contentResolver,android.provider.Settings.Global.AIRPLANE_MODE_ON,0)==1)
+        AppSettings.ensureV171SecurityDefaults(ctx)
+        val biometrics=AppSettings.biometricEnabled(ctx)
+        AppSettings.setBiometricEnabled(ctx,false)
+        PortalLoad.shared.observe(508,"60")
+        try {
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                scenario.onActivity { it.openOfflineCapture() }
+                val inst=InstrumentationRegistry.getInstrumentation()
+                for (orientation in listOf(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE,ActivityInfo.SCREEN_ORIENTATION_PORTRAIT)) {
+                    scenario.onActivity { it.requestedOrientation=orientation }
+                    Thread.sleep(1600)
+                    inst.waitForIdleSync()
+                    scenario.onActivity {
+                        val root=it.findViewById<View>(R.id.root)
+                        val nav=it.findViewById<BottomNavigationView>(R.id.bottomNavigation)
+                        val web=it.findViewById<WebView>(R.id.webView)
+                        assertEquals(if(orientation==ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE)
+                            Configuration.ORIENTATION_LANDSCAPE else Configuration.ORIENTATION_PORTRAIT,
+                            it.resources.configuration.orientation)
+                        assertTrue(root.height>nav.height && nav.bottom<=root.height)
+                        assertTrue(nav.isShown && nav.menu.size()==5)
+                        assertTrue(web.isShown && web.width>0 && web.height>0)
+                        for(id in listOf(R.id.navAppointments,R.id.navTime,R.id.navTrips,R.id.navMore,R.id.navHome)){
+                            nav.selectedItemId=id
+                            assertEquals(id,nav.selectedItemId)
+                        }
+                    }
+                }
+                scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+            }
+        } finally { AppSettings.setBiometricEnabled(ctx,biometrics) }
+    }
+}
