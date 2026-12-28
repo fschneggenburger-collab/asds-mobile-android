@@ -52,7 +52,7 @@ class R1CaptureActivity : AppCompatActivity() {
         }
         scroll.addView(body)
         screen = scroll
-        if (AppSettings.biometricEnabled(this)) screen.visibility = View.INVISIBLE
+        if (AppSettings.requiresAuthentication(this)) screen.visibility = View.INVISIBLE
         scroll.setOnApplyWindowInsetsListener { view, insets ->
             val safe = insets.getInsets(android.view.WindowInsets.Type.systemBars() or
                 android.view.WindowInsets.Type.displayCutout() or android.view.WindowInsets.Type.ime())
@@ -119,7 +119,7 @@ class R1CaptureActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (!AppSettings.biometricEnabled(this)) {
+        if (!AppSettings.requiresAuthentication(this)) {
             screen.visibility = View.VISIBLE
         } else if (!authenticated && !promptActive) {
             authenticateR1()
@@ -145,6 +145,7 @@ class R1CaptureActivity : AppCompatActivity() {
         val prompt = BiometricPrompt(this, ContextCompat.getMainExecutor(this),
             object : BiometricPrompt.AuthenticationCallback() {
                 override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                    AppSettings.setForceLock(this@R1CaptureActivity,false)
                     authenticated = true
                     promptActive = false
                     screen.visibility = View.VISIBLE

@@ -57,6 +57,21 @@ class RC2RecoveryTest {
 
     private fun rowAfterHold(id:String) = repo.listQueueRaw().single { it.getString("id")==id }
 
+    @Test fun remoteLockSurvivesDisabledBiometrics() {
+        val enabled=AppSettings.biometricEnabled(context)
+        val force=AppSettings.forceLock(context)
+        try {
+            AppSettings.setBiometricEnabled(context,false)
+            assertTrue(AppSettings.persistRemoteLock(context))
+            assertTrue(AppSettings.requiresAuthentication(context))
+            AppSettings.setForceLock(context,false)
+            assertFalse(AppSettings.requiresAuthentication(context))
+        } finally {
+            AppSettings.setBiometricEnabled(context,enabled)
+            AppSettings.setForceLock(context,force)
+        }
+    }
+
     @Test fun retryBudgetPreservesLocalRecord() {
         val nonce = UUID.randomUUID().toString()
         val id = repo.enqueue(url,"POST","client_id=$nonce&kind=time&payload=%7B%7D","","Test","offline:$nonce")

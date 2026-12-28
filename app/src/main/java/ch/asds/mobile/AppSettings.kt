@@ -11,6 +11,9 @@ object AppSettings {
     fun setBiometricEnabled(context: Context, enabled: Boolean) = prefs(context).edit().putBoolean("biometric_enabled", enabled).apply()
     fun notificationsEnabled(context: Context): Boolean = prefs(context).getBoolean("notifications_enabled", false)
     fun setNotificationsEnabled(context: Context, enabled: Boolean) = prefs(context).edit().putBoolean("notifications_enabled", enabled).apply()
+    fun requiresAuthentication(context: Context) = biometricEnabled(context) || forceLock(context)
+    // A remote instruction is acknowledged only after durable storage on a worker thread.
+    fun persistRemoteLock(context: Context) = prefs(context).edit().putBoolean("force_lock",true).commit()
     fun forceLock(context: Context): Boolean = prefs(context).getBoolean("force_lock", false)
     fun setForceLock(context: Context, enabled: Boolean) = prefs(context).edit().putBoolean("force_lock", enabled).apply()
     fun lastBackgroundAt(context: Context): Long = prefs(context).getLong("last_background_at", 0L)

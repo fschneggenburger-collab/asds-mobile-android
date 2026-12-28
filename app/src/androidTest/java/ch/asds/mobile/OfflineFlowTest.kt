@@ -20,6 +20,16 @@ class OfflineFlowTest {
         // Explicitly select the fixture check for the 211 -> 221 run.
         if (InstrumentationRegistry.getArguments().getString("from211") != "true") return
         assertEquals(221, BuildConfig.VERSION_CODE)
+        if (InstrumentationRegistry.getArguments().getString("pairFixture") == "true") {
+            assertTrue(AppSettings.notificationsEnabled(ctx))
+            assertEquals(95000L, AppSettings.lockTimeoutMillis(ctx))
+            val original=SecureStore(ctx).readRequired("fixture_original_instance","")
+            assertTrue(original.isNotBlank())
+            assertEquals(original,AppSettings.instanceId(ctx))
+            val host="https://example.invalid/custom/asds_mobile/mobile/"
+            assertTrue(android.webkit.CookieManager.getInstance().getCookie(host)
+                ?.contains("ASDSMOBILE_TOKEN=synthetic-211")==true)
+        }
         assertEquals("Test-Vorlage",repo.loadDraft("synthetic211"))
         assertEquals("Synthetic 211",R1Store(ctx).draft().getString("description"))
         assertEquals(71,JSONObject(repo.offlineConfig()).getJSONArray("customers").getJSONObject(0).getInt("id"))

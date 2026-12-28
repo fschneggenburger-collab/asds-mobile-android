@@ -56,7 +56,9 @@ class RC2LayoutTest {
         AppSettings.ensureV171SecurityDefaults(ctx)
         val biometrics=AppSettings.biometricEnabled(ctx)
         AppSettings.setBiometricEnabled(ctx,false)
-        PortalLoad.shared.observe(508,"60")
+        val code=InstrumentationRegistry.getArguments().getString("overload")?.toInt()?:508
+        require(code in setOf(503,504,508))
+        PortalLoad.shared.observe(code,"60")
         try {
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 scenario.onActivity { it.openOfflineCapture() }
