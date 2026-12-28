@@ -30,13 +30,27 @@ async function runScenario() {
   check(document.getElementById('save-entry').disabled,'save guard');
   select('trip');select('time');
   check(document.getElementById('pause').textContent==='Weiterarbeiten','timer restored');
+  document.getElementById('pause').click();
+  check(document.getElementById('pause').textContent!=='Weiterarbeiten','timer resumed');
   document.getElementById('end').click();set('appointment_id',5);
   set('description','Test');set('break_minutes','15');set('billable_km','13.5');
   check(field('km_rate').value==='0.80','rate');
   await submit();
   check(saved.length===1 && saved[0].data.break_minutes===15 && saved[0].data.billable_km==='13.50' &&
       saved[0].data.appointment_id==='5' && saved[0].data.end_date==='2027-01-01','time payload');
-  select('expense_customer');set('fk_soc',71);set('category','test');set('label','Test');set('amount_ttc','10.10');await submit();
+  select('expense_customer');set('fk_soc',71);set('category','test');set('label','Test');set('amount_ttc','10.10');
+  const canvas=document.createElement('canvas');
+  canvas.width=1700;canvas.height=80;
+  canvas.getContext('2d').fillText('ASDS TEST',10,24);
+  const png=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
+  const files=new DataTransfer();
+  files.items.add(new File([png],'synthetic.png',{type:'image/png'}));
+  field('receipt').files=files.files;
+  await submit();
+  const receipt=saved[1].data.receipt;
+  check(receipt.type==='image/jpeg' && receipt.data.startsWith('data:image/jpeg;base64,'),'compressed receipt');
+  const picture=new Image();picture.src=receipt.data;await picture.decode();
+  check(picture.width===1600 && picture.height>0,'bounded receipt');
   check(saved.length===2 && saved[1].kind==='expense_customer' && saved[1].data.amount_ttc==='10.10','expense');
   select('trip');set('fk_vehicle','6');set('trip_type','private');set('km_start','15');set('km_end','16');await submit();
   check(saved.length===3 && saved[2].data.trip_type==='private' && !saved[2].data.purpose,'trip');
