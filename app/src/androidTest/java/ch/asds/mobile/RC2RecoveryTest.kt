@@ -62,13 +62,13 @@ class RC2RecoveryTest {
         val force=AppSettings.forceLock(context)
         try {
             AppSettings.setBiometricEnabled(context,false)
-            assertTrue(AppSettings.persistRemoteLock(context))
+            assertTrue(AppSettings.setForceLock(context,true))
             assertTrue(AppSettings.requiresAuthentication(context))
-            AppSettings.setForceLock(context,false)
+            assertTrue(AppSettings.setForceLock(context,false))
             assertFalse(AppSettings.requiresAuthentication(context))
         } finally {
             AppSettings.setBiometricEnabled(context,enabled)
-            AppSettings.setForceLock(context,force)
+            assertTrue(AppSettings.setForceLock(context,force))
         }
     }
 

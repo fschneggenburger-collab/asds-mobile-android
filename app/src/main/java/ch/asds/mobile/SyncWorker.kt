@@ -100,7 +100,7 @@ class SyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWorke
         if (status.optBoolean("not_paired")) { CookieManager.getInstance().removeAllCookies(null); return }
         val remote = status.optJSONObject("remote") ?: return
         if (remote.optBoolean("lock")) {
-            if (!AppSettings.persistRemoteLock(applicationContext)) return
+            if (!AppSettings.setForceLock(applicationContext,true)) return
             try { ServerClient.deviceStatus(applicationContext, repository, acknowledgements = JSONObject().put("ack_lock", true)) } catch (_: Exception) { }
         }
         if (remote.optBoolean("wipe")) {
