@@ -4,8 +4,7 @@
     android:id="@+id/root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="vertical"
-    android:background="@color/asds_background">
+    android:orientation="vertical">
 
     <LinearLayout
         android:id="@+id/appHeader"
@@ -133,6 +132,16 @@
                 android:text="@string/load_error_message"
                 android:textColor="@color/asds_muted"
                 android:textSize="14sp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/offlineButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:text="@string/offline_open"
+                android:textAllCaps="false"
+                app:backgroundTint="@color/asds_navy"
+                app:cornerRadius="14dp" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/retryButton"

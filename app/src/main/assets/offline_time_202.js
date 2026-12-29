@@ -34,8 +34,33 @@
       return !customer || !item.customer_id || String(item.customer_id) === customer;
     });
   }
+  function minute(date, time) {
+    if (!/^\d{4}-\d\d-\d\d$/.test(date) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time))
+      throw new Error('Datum und Uhrzeit vollständig angeben.');
+    const instant = new Date(date + 'T' + time + ':00');
+    if (isNaN(instant) || instant.getFullYear() !== +date.slice(0,4) ||
+        instant.getMonth()+1 !== +date.slice(5,7) || instant.getDate() !== +date.slice(-2) ||
+        instant.getHours() !== +time.slice(0,2)) throw new Error('Datum oder Uhrzeit ungültig.');
+    return instant.getTime()/60000;
+  }
+  function duration(data) {
+    const pause = String(data.break_minutes || '0');
+    if (!/^\d{1,6}$/.test(pause)) throw new Error('Pause in ganzen Minuten angeben.');
+    const start = minute(data.work_date, data.start_time);
+    const end = minute(data.end_date || data.work_date, data.end_time);
+    if (end <= start) throw new Error('Endzeit prüfen. Nach Mitternacht das Enddatum ändern.');
+    if (+pause >= end-start) throw new Error('Pause muss kürzer sein als der Einsatz.');
+    return end-start-(+pause);
+  }
+
   function buildTimePayload(original, appointments) {
     var data = Object.assign({}, original);
+    if (data.work_date && (data.start_time || data.end_time)) {
+      duration(data);
+      if (data.end_date === data.work_date) delete data.end_date;
+      if (Number(data.break_minutes)) data.break_minutes = Number(data.break_minutes);
+      else delete data.break_minutes;
+    }
     var amounts = calculate(data.billable_km == null ? (data.km || '0') : data.billable_km,
                             data.km_rate);
     data.km = amounts.km;
@@ -53,6 +78,6 @@
     delete data.km_amount;
     return { data: data, preview: amounts.km_amount };
   }
-  return { calculate: calculate, matchingAppointments: matchingAppointments,
+  return { minute: minute, duration: duration, calculate: calculate, matchingAppointments: matchingAppointments,
     buildTimePayload: buildTimePayload, isExtendedServer: isExtendedServer };
 });

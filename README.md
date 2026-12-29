@@ -1,6 +1,8 @@
-# ASDS Mobile Android 2.0.2 – Android Studio
+# ASDS Mobile Android 2.2.0-rc2 – Android Studio
 
-**Entwicklungsbranch:** `develop/android-studio-2.0.1-maintainable`  
+[Änderungsstand und lokale Abnahme](docs/ANDROID_221.md)
+
+**Entwicklungsbranch:** `modernisierung/rc2`
 **Status:** Staging, kein Play-Store-Release, keine produktive ERP-Änderung.
 
 Dies ist das **direkt baubare Android-Studio-Projekt**. Im Gegensatz zum historischen
@@ -8,8 +10,8 @@ Android-1.7–2.0.0-Releaseprozess ist die komplette Kotlin-/XML-/Asset-Implemen
 unter `app/src/main` versioniert. Der Build erzeugt sie **nicht** aus Python-Skripten.
 
 - `applicationId`: `ch.asds.mobile` (unverändert)
-- `versionName`: `2.0.2`
-- `versionCode`: `202` (2.0.1: 201, 2.0.0: 200)
+- `versionName`: `2.2.0-rc2`
+- `versionCode`: `221` (2.1.1: 211)
 - JDK 17, Gradle Wrapper 8.9, Android Gradle Plugin 8.7.3
 - Kotlin 2.0.21, Room 2.6.1 / KSP, WorkManager
 - Android minSdk 31 / targetSdk 35
@@ -22,7 +24,7 @@ unter `app/src/main` versioniert. Der Build erzeugt sie **nicht** aus Python-Skr
 5. Optional `./gradlew :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease`.
 6. Für den signierten Release-Build in Android Studio **Build > Generate Signed App Bundle / APK**
    wählen und **den bisherigen ASDS-Release-Keystore** laden. Niemals das Debug-Zertifikat
-   für ein Update der bestehenden signierten 2.0.0/2.0.1 verwenden.
+   für ein Update der bestehenden signierten 2.1.1 verwenden.
 
 **Private Schlüssel und Passwörter gehören ausschliesslich auf den lokalen PC.**
 Das Repository enthält absichtlich weder einen Keystore noch Zugangsdaten oder
@@ -46,7 +48,7 @@ Die konkrete Anleitung und Prüfliste stehen unter
   Serverantwort, 409-Konflikt oder fehlender 2.0.1-Kilometerfähigkeit.
   Server 2.0.1 bestätigt erfolgreiche Übernahme mit `ok=true`, `status=success`,
   `target_id`. Wiederholungen haben denselben `client_id` und Payload-Hash.
-- `R1Client` und die separate Room-basierte R1-Warteschlange bleiben unverändert.
+- `R1Client` prüft in RC2 den Quellschlüssel und die Ziel-ID. Das Room-Schema bleibt unverändert.
 - `tools/test_offline_time_202.cjs` und `LegacyOfflineTimeSyncTest.kt`
   prüfen CHF-Rundung, Terminbindung, Datenformat und Synchronisationsbestätigung.
 

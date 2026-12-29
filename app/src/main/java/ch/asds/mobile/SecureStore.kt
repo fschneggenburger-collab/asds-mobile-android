@@ -17,7 +17,7 @@ class SecureStore(context: Context) {
 
     @Synchronized
     fun put(key: String, value: String) {
-        preferences.edit().putString(key, encrypt(value)).apply()
+        check(preferences.edit().putString(key, encrypt(value)).commit()) { "Lokaler Speicher nicht verfügbar" }
     }
 
     @Synchronized
@@ -46,7 +46,12 @@ class SecureStore(context: Context) {
     @Synchronized fun encryptForRoom(json: String): String = encrypt(json)
     @Synchronized fun decryptFromRoom(ciphertext: String): String = decrypt(ciphertext)
 
-    private fun secretKey(): SecretKey {
+    fun readRequired(key: String, fallback: String): String {
+        val encrypted = preferences.getString(key, null) ?: return fallback
+        return decrypt(encrypted)
+    }
+
+    private fun secretKey(): SecretKey = synchronized(SecureStore::class.java) {
         val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         val existing = keyStore.getKey(alias, null) as? SecretKey
         if (existing != null) return existing
@@ -61,7 +66,7 @@ class SecureStore(context: Context) {
             .setRandomizedEncryptionRequired(true)
             .build()
         generator.init(spec)
-        return generator.generateKey()
+        generator.generateKey()
     }
 
     private fun encrypt(value: String): String {

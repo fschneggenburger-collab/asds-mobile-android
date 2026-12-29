@@ -9,7 +9,7 @@ class SecurityController(private val activity: MainActivity) {
     private var authenticatedAt = 0L
 
     fun onResume() {
-        if (!AppSettings.biometricEnabled(activity)) {
+        if (!AppSettings.requiresAuthentication(activity)) {
             activity.setAppContentLocked(false)
             return
         }
@@ -23,9 +23,12 @@ class SecurityController(private val activity: MainActivity) {
     }
 
     fun setBiometricEnabled(enabled: Boolean) {
+        if (AppSettings.forceLock(activity)) {
+            authenticate(false)
+            return
+        }
         if (!enabled) {
             AppSettings.setBiometricEnabled(activity, false)
-            AppSettings.setForceLock(activity, false)
             activity.setAppContentLocked(false)
             return
         }
@@ -42,6 +45,12 @@ class SecurityController(private val activity: MainActivity) {
         val authenticators = BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL
         val status = BiometricManager.from(activity).canAuthenticate(authenticators)
         if (status != BiometricManager.BIOMETRIC_SUCCESS) {
+            if (AppSettings.forceLock(activity)) {
+                activity.setAppContentLocked(true)
+                activity.showSecurityMessage("Gesperrt. Bitte Geräte-PIN oder Biometrie einrichten.")
+                activity.finish()
+                return
+            }
             AppSettings.setBiometricEnabled(activity, false)
             activity.showSecurityMessage("Biometrie oder Geräte-PIN ist auf diesem Gerät nicht verfügbar.")
             activity.setAppContentLocked(false)
@@ -65,6 +74,11 @@ class SecurityController(private val activity: MainActivity) {
 
                 override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
                     promptActive = false
+                    if (AppSettings.forceLock(activity)) {
+                        activity.setAppContentLocked(true)
+                        activity.finish()
+                        return
+                    }
                     if (enableAfterSuccess) AppSettings.setBiometricEnabled(activity, false)
                     if (enableAfterSuccess) {
                         activity.setAppContentLocked(false)

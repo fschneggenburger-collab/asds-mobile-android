@@ -11,8 +11,11 @@ object AppSettings {
     fun setBiometricEnabled(context: Context, enabled: Boolean) = prefs(context).edit().putBoolean("biometric_enabled", enabled).apply()
     fun notificationsEnabled(context: Context): Boolean = prefs(context).getBoolean("notifications_enabled", false)
     fun setNotificationsEnabled(context: Context, enabled: Boolean) = prefs(context).edit().putBoolean("notifications_enabled", enabled).apply()
+    fun requiresAuthentication(context: Context) = biometricEnabled(context) || forceLock(context)
     fun forceLock(context: Context): Boolean = prefs(context).getBoolean("force_lock", false)
-    fun setForceLock(context: Context, enabled: Boolean) = prefs(context).edit().putBoolean("force_lock", enabled).apply()
+    // Both the instruction and its authenticated removal must survive immediate process death.
+    fun setForceLock(context: Context, enabled: Boolean): Boolean =
+        prefs(context).edit().putBoolean("force_lock", enabled).commit()
     fun lastBackgroundAt(context: Context): Long = prefs(context).getLong("last_background_at", 0L)
     fun setLastBackgroundAt(context: Context, value: Long) = prefs(context).edit().putLong("last_background_at", value).apply()
     fun lockTimeoutMillis(context: Context): Long = prefs(context).getLong("lock_timeout_ms", 60_000L)

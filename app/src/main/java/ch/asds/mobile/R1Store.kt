@@ -140,7 +140,7 @@ class R1Store(context: Context) {
     private fun loadDocument(key: String, fallback: String): String = synchronized(GLOBAL_LOCK) {
         val saved = runBlocking(Dispatchers.IO) { dao.find(key) }
         if (saved != null) return@synchronized secure.decryptFromRoom(saved.encryptedJson)
-        val previous = secure.get(key, fallback)
+        val previous = secure.readRequired(key, fallback)
         if (previous != fallback) persistDocument(key, previous)
         previous
     }
